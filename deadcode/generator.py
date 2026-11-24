@@ -185,7 +185,7 @@ def random_condition(rng, variables):
 
 
 def random_range(rng, variables):
-    number = rng.randint(2, 10000)
+    number = rng.randint(2, 5)
     return rng.choice([f"{number}", f"{rng.choice(variables)} % {number}"])
 
 
@@ -196,8 +196,8 @@ def render(fname, params, lines):
 
 
 def has_redundant_continue(code, at_loop_end=False):
-    if isinstance(code, str):  # top-level call gets source text; recursive calls get AST statements
-        code = ast.parse(code).body[0].body
+    if isinstance(code, str):
+        code = ast.parse(code).body[0].body # type: ignore
     for i, statement in enumerate(code):
         last = i == len(code) - 1
         if isinstance(statement, ast.Continue) and last and at_loop_end:
