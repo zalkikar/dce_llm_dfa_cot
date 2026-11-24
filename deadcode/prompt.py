@@ -4,7 +4,7 @@ Dead code here means statements that can never execute because no path through t
 alone: assume every if/elif condition can be either true or false, and every loop can run any number of times.
 
 Remove only those statements. Do not rename, reorder, reformat, or otherwise
-change any other line, and do not remove any statement that the control flow
+change any other line. Do not remove any statement that the control flow
 can reach, even if it looks redundant.
 
 ```python

@@ -10,7 +10,7 @@ DATA = "data/synthetic_d2_l32_256.jsonl"
 MODEL = "Qwen/Qwen3-4B"
 THINKING = True
 MAX_NEW_TOKENS = 16384
-OUTPUT = f"results/{MODEL.split('/')[-1].lower()}.jsonl"
+OUTPUT_FILE = f"results/{MODEL.split('/')[-1].lower()}.jsonl"
 BATCH_SIZE = 1
 TEMPERATURE = 0.6
 TOP_P = 0.95
@@ -41,33 +41,32 @@ def main():
     tokenizer = AutoTokenizer.from_pretrained(MODEL, padding_side="left")
     model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16).to("cuda")
 
-    os.makedirs(os.path.dirname(OUTPUT) or ".", exist_ok=True)
-    with open(OUTPUT, "w") as f:
+    os.makedirs(os.path.dirname(OUTPUT_FILE) or ".", exist_ok=True)
+    with open(OUTPUT_FILE, "w") as f:
         for start in range(0, len(inputs), BATCH_SIZE):
             batch = inputs[start:start + BATCH_SIZE]
-            texts = [
-                tokenizer.apply_chat_template([{"role": "user", "content": removal_prompt(item["code"])}],
-                                        tokenize=False, add_generation_prompt=True)
-                for item in batch
-            ]
+            texts = []
+            for item in batch:
+                texts.append(tokenizer.apply_chat_template([{"role": "user", "content": removal_prompt(item["code"])}],
+                                        tokenize=False, add_generation_prompt=True))
             enc = tokenizer(texts, return_tensors="pt", padding=True).to(model.device)
             with torch.no_grad():
-                out = model.generate(**enc, max_new_tokens=MAX_NEW_TOKENS, pad_token_id=tokenizer.pad_token_id, **sampling)
-            new_tokens = out[:, enc["input_ids"].shape[1]:]
+                output = model.generate(**enc, max_new_tokens=MAX_NEW_TOKENS, pad_token_id=tokenizer.pad_token_id, **sampling)
+            answer_tokens = output[:, enc["input_ids"].shape[1]:]
 
-            for r, ids in zip(batch, new_tokens):
-                text = tokenizer.decode(ids, skip_special_tokens=True)
+            for item, answer_token_ids in zip(batch, answer_tokens):
+                text = tokenizer.decode(answer_token_ids, skip_special_tokens=True)
                 thinking, answer, finished_thinking = split_thinking(text)
                 f.write(json.dumps({
-                    "id": r["id"],
+                    "id": item["id"],
                     "answer": answer,
                     "thinking": thinking,
                     "finished_thinking": finished_thinking,
-                    "n_output_tokens": int((ids != tokenizer.pad_token_id).sum()),
+                    "n_output_tokens": int((answer_token_ids != tokenizer.pad_token_id).sum()),
                     "n_thinking_tokens": len(tokenizer(thinking).input_ids) if thinking else 0,
                 }) + "\n")
             f.flush()
-            print(f"{start + len(batch)}/{len(inputs)} done", flush=True)
+            print(f"{start + len(batch)}/{len(inputs)} done")
 
 
 if __name__ == "__main__":
