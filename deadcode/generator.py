@@ -196,7 +196,8 @@ def render(fname, params, lines):
 
 
 def has_redundant_continue(code, at_loop_end=False):
-    code = ast.parse(code).body[0].body
+    if isinstance(code, str):  # top-level call gets source text; recursive calls get AST statements
+        code = ast.parse(code).body[0].body
     for i, statement in enumerate(code):
         last = i == len(code) - 1
         if isinstance(statement, ast.Continue) and last and at_loop_end:
@@ -313,11 +314,11 @@ def main():
                     sample = {"id": f"d{depth}_N{line_count}_r{dead_code_block_count}_{sample_count:03d}", **sample}
                     records.append(sample)
 
-    with open(args.out, "w") as f:
+    with open(args.output, "w") as f:
         for sample in records:
             f.write(json.dumps(sample) + "\n")
 
-    print(f"wrote {len(records)} instances to {args.out}")
+    print(f"wrote {len(records)} instances to {args.output}")
     print(f"skipped {len(skipped)} infeasible cells (d, N, n_regions): {skipped}")
     print("rejections by reason:")
     for reason, count in rejections.most_common():
