@@ -11,6 +11,12 @@ def can_complete(statement):
     return True
 
 
+def is_if_false(statement):
+    return (isinstance(statement, ast.If)
+            and isinstance(statement.test, ast.Constant)
+            and statement.test.value is False)
+
+
 def block_can_complete(block):
     return all(can_complete(stmt) for stmt in block)
 
@@ -23,6 +29,9 @@ def dead_lines(code):
         reachable = True
         for statement in code:
             if not reachable:
+                dead.update(range(statement.lineno, statement.end_lineno + 1))
+                continue
+            if is_if_false(statement):
                 dead.update(range(statement.lineno, statement.end_lineno + 1))
                 continue
             if isinstance(statement, ast.If):

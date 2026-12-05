@@ -2,6 +2,8 @@ import re
 
 LIVE = 0
 TERMINATOR_RE = re.compile(r"(return|raise|break|continue)\b")
+IF_FALSE_RE = re.compile(r"if False:\s*$")
+PLAIN, TERMINATOR, IF_FALSE = "plain", "terminator", "if_false"
 
 
 def dead(j):
@@ -10,13 +12,13 @@ def dead(j):
 
 
 def step(state, symbol):
-    level, is_terminator = symbol
+    level, kind = symbol
     if state != LIVE and level >= state:
-        # True means "delete this line"
         return (state, True)
-    if is_terminator:
-        # False means "keep this line"
+    if kind == TERMINATOR:
         return (dead(level), False)
+    if kind == IF_FALSE:
+        return (dead(level + 1), True)
     return (LIVE, False)
 
 
@@ -36,8 +38,11 @@ def line_symbol(line, indent_unit="    "):
     while line.startswith(indent_unit):
         line = line[len(indent_unit):]
         level += 1
-    is_terminator = TERMINATOR_RE.match(line) is not None
-    return (level, is_terminator)
+    if TERMINATOR_RE.match(line):
+        return (level, TERMINATOR)
+    if IF_FALSE_RE.match(line):
+        return (level, IF_FALSE)
+    return (level, PLAIN)
 
 
 def label(code, indent_unit="    "):
