@@ -2,9 +2,7 @@ import argparse
 import ast
 import json
 import random
-import sys
 from collections import Counter
-from itertools import groupby
 
 from deadcode import dfa, reach_ast
 from deadcode.entities.data_class import Line
@@ -19,6 +17,7 @@ TERMINATOR_KINDS = ("return", "raise", "break", "continue")
 MAX_TRIES = 2000
 P_NESTING = 0.4
 P_DEAD_TERMINATOR = 0.25
+P_IF_FALSE = 0.5
 MAX_LOCALS = 7
 N_TEST_INPUTS = 1000
 
@@ -100,12 +99,44 @@ def place_terminators(rng, lines, n_dead_code_blocks):
         lines[i].kind = pick_terminator(rng, lines[i])
     return True
 
+def has_no_else(lines, i):
+    level = lines[i].level
+    for line in lines[i + 1:]:
+        if line.level <= level:
+            return not (line.level == level and line.kind in ("elif", "else"))
+    return True
+
+
+def place_if_false(rng, lines, n_if_false):
+    candidates = [i for i, line in enumerate(lines) if line.kind == "if" and has_no_else(lines, i)]
+    if len(candidates) < n_if_false:
+        return False
+    for i in rng.sample(candidates, n_if_false):
+        lines[i].kind = "if_false"
+    return True
+
+
 def skeleton_symbols(lines):
-    return [(line.level, line.kind in TERMINATOR_KINDS) for line in lines]
+    def kind(line):
+        if line.kind in TERMINATOR_KINDS:
+            return dfa.TERMINATOR
+        if line.kind == "if_false":
+            return dfa.IF_FALSE
+        return dfa.PLAIN
+    return [(line.level, kind(line)) for line in lines]
 
 
-def count_dead_code_blocks(deleted):
-    return sum(1 for is_dead, _ in groupby(deleted) if is_dead)
+def dead_region_causes(symbols, states_before, deleted):
+    causes = []
+    for i, ((level, kind), state, is_dead) in enumerate(zip(symbols, states_before, deleted)):
+        if not is_dead:
+            continue
+        covered = state != dfa.LIVE and level >= state
+        if not covered:
+            causes.append("if_false")
+        elif i == 0 or not deleted[i - 1]:
+            causes.append("terminator")
+    return causes
 
 
 def add_dead_terminators(rng, lines, deleted):
@@ -137,6 +168,8 @@ def fill_the_skeleton(rng, lines):
                 line.text = f"{target} {op} {expr}"
         elif line.kind in ("if", "elif"):
             line.text = f"{line.kind} {random_condition(rng, readable_variables)}:"
+        elif line.kind == "if_false":
+            line.text = "if False:"
         elif line.kind == "else":
             line.text = "else:"
         elif line.kind == "for":
@@ -210,42 +243,19 @@ def has_redundant_continue(code, at_loop_end=False):
             return True
     return False
 
-
-def executed_lines(rng, code, fname, n_args):
-    env = {}
-    exec(code, env)
-    func_code = env[fname].__code__
-    seen = set()
-
-    def tracer(frame, event, arg):
-        if frame.f_code is not func_code:
-            return None
-        if event == "line":
-            seen.add(frame.f_lineno)
-        return tracer
-
-    for _ in range(N_TEST_INPUTS):
-        args = [rng.randint(-2000, 2000) for _ in range(n_args)]
-        sys.settrace(tracer)
-        try:
-            env[fname](*args)
-        except ValueError:
-            pass
-        finally:
-            sys.settrace(None)
-    return seen
-
-
-
-def try_once(rng, depth, line_count, n_dead_code_blocks):
+def try_once(rng, depth, line_count, n_dead_code_blocks, n_if_false):
     lines = make_skeleton(rng, depth, line_count)
     if max(line.level for line in lines) != depth + 1:
         return (None, "wrong depth")
+    if not place_if_false(rng, lines, n_if_false):
+        return (None, "too few spots for if False")
     if not place_terminators(rng, lines, n_dead_code_blocks):
         return (None, "too few spots for terminators")
 
-    _, _, deleted = dfa.run(skeleton_symbols(lines))
-    if count_dead_code_blocks(deleted) != n_dead_code_blocks:
+    symbols = skeleton_symbols(lines)
+    states_before, _, deleted = dfa.run(symbols)
+    causes = dead_region_causes(symbols, states_before, deleted)
+    if causes.count("terminator") != n_dead_code_blocks or causes.count("if_false") != n_if_false:
         return (None, "wrong number of dead code blocks")
     add_dead_terminators(rng, lines, deleted)
 
@@ -256,14 +266,13 @@ def try_once(rng, depth, line_count, n_dead_code_blocks):
     labels = dfa.label(generated_code)
     if labels["dead_lines"] != reach_ast.dead_lines(generated_code):
         return (None, "DFA disagrees with AST")
+    try:
+        ast.parse(labels["reference_output"])
+    except SyntaxError:
+        return (None, "empty block after removal")
     if has_redundant_continue(labels["reference_output"]):
         return (None, "redundant continue")
 
-    ran = executed_lines(rng, generated_code, function_name, len(params))
-    if ran & set(labels["dead_lines"]):
-        return (None, "dead line executed")
-
-    terminators = [num for num, (_, is_terminator) in enumerate(labels["symbols"], start=2) if is_terminator]
     return {
         "code": generated_code,
         "reference_output": labels["reference_output"],
@@ -273,15 +282,15 @@ def try_once(rng, depth, line_count, n_dead_code_blocks):
         "states_after": labels["states_after"],
         "stats": {
             "n_dead_lines": len(labels["dead_lines"]),
-            "n_terminators": len(terminators),
         },
     }, None
 
 
 def generate_sample(seed, depth, line_count, n_dead_code_blocks, rejections):
     rng = random.Random(seed)
+    n_if_false = sum(rng.random() < P_IF_FALSE for _ in range(n_dead_code_blocks))
     for _ in range(MAX_TRIES):
-        record, reason = try_once(rng, depth, line_count, n_dead_code_blocks)
+        record, reason = try_once(rng, depth, line_count, n_dead_code_blocks - n_if_false, n_if_false)
         if record is not None:
             params = {"d": depth, "N": line_count, "n_regions": n_dead_code_blocks}
             return {"seed": seed, "params": params, **record}
@@ -311,8 +320,8 @@ def main():
                     if sample is None:
                         skipped.append((depth, line_count, dead_code_block_count))
                         break
-                    sample = {"id": f"d{depth}_N{line_count}_r{dead_code_block_count}_{sample_count:03d}", **sample}
-                    records.append(sample)
+                    sample_id = f"d{depth}_N{line_count}_r{dead_code_block_count}_{sample_count:03d}"
+                    records.append({"id": sample_id, **sample})
 
     with open(args.output, "w") as f:
         for sample in records:
