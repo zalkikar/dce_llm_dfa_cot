@@ -4,6 +4,7 @@ import json
 import re
 
 CODE_BLOCK_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
+DIGITS_RE = re.compile(r"\d+")
 
 
 def load_jsonl(path):
@@ -14,6 +15,18 @@ def load_jsonl(path):
 def to_lines(code):
     lines = (line.rstrip() for line in code.splitlines())
     return [line for line in lines if line]
+
+
+def deleted_lines(original_code_lines, response, mask_digits=False):
+    if mask_digits:
+        original_code_lines = [DIGITS_RE.sub("0", line) for line in original_code_lines]
+        response = [DIGITS_RE.sub("0", line) for line in response]
+    deleted = set()
+    matcher = difflib.SequenceMatcher(None, original_code_lines, response, autojunk=False)
+    for op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if op == "delete":
+            deleted.update(range(i1 + 1, i2 + 1))
+    return deleted
 
 
 def score(record, answer):
@@ -28,18 +41,21 @@ def score(record, answer):
     matcher = difflib.SequenceMatcher(None, original_code_lines, response, autojunk=False)
     for op, i1, i2, j1, j2 in matcher.get_opcodes():
         if op == "delete":
-            deleted.update(range(i1 + 1, i2 + 1))  # 1-based line numbers
+            deleted.update(range(i1 + 1, i2 + 1))
         elif op in ("replace", "insert"):
             other_edits += max(i2 - i1, j2 - j1)
 
     dead = set(record["dead_lines"])
+    correct = response == to_lines(record["reference_output"])
     return {
         "format_ok": True,
-        "correct": response == to_lines(record["reference_output"]),
+        "correct": correct,
         "copied_input": response == original_code_lines,
         "missed_dead": dead - deleted,
         "deleted_live": deleted - dead,
         "other_edits": other_edits,
+        "decision_correct": (correct or deleted == dead
+                             or deleted_lines(original_code_lines, response, mask_digits=True) == dead),
     }
 
 
