@@ -49,6 +49,8 @@ def record(item, text, answer_token_ids, tokenizer, args):
 
 def run_hf(inputs, args, f):
     torch.manual_seed(args.seed)
+    if args.disable_cudnn_sdp:
+        torch.backends.cuda.enable_cudnn_sdp(False)
     if args.temperature > 0:
         sampling = {"do_sample": True, "temperature": args.temperature, "top_p": args.top_p, "top_k": None}
     else:
@@ -73,6 +75,26 @@ def run_hf(inputs, args, f):
         print(f"{start + len(batch)}/{len(inputs)} done")
 
 
+def run_vllm(inputs, args, f):
+    from vllm import LLM, SamplingParams
+
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    llm = LLM(model=args.model, dtype="bfloat16", seed=args.seed, max_model_len=args.max_model_len)
+    if args.temperature > 0:
+        sampling = SamplingParams(temperature=args.temperature, top_p=args.top_p, max_tokens=args.max_new_tokens, seed=args.seed)
+    else:
+        sampling = SamplingParams(temperature=0.0, max_tokens=args.max_new_tokens)
+
+    for start in range(0, len(inputs), args.vllm_chunk):
+        batch = inputs[start:start + args.vllm_chunk]
+        texts = [chat_text(tokenizer, item["code"], args.if_false_prompt) for item in batch]
+        for item, out in zip(batch, llm.generate(texts, sampling)):
+            gen = out.outputs[0]
+            f.write(json.dumps(record(item, gen.text, list(gen.token_ids), tokenizer, args)) + "\n")
+        f.flush()
+        print(f"{start + len(batch)}/{len(inputs)} done")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=DATA)
@@ -91,6 +113,10 @@ def main():
     parser.add_argument("--resume", action="store_true", help="skip ids already in the output file and append")
     parser.add_argument("--num-shards", type=int, default=1, help="split the data across this many processes (e.g. one per GPU)")
     parser.add_argument("--shard", type=int, default=0, help="which shard this process runs (0-based)")
+    parser.add_argument("--disable-cudnn-sdp", action="store_true", help="don't use the cuDNN attention kernel")
+    parser.add_argument("--backend", choices=["hf", "vllm"], default="hf")
+    parser.add_argument("--max-model-len", type=int, default=20480, help="vllm backend only")
+    parser.add_argument("--vllm-chunk", type=int, default=64, help="vllm backend only: prompts per write to disk")
     args = parser.parse_args()
     output_file = args.output or f"results/{args.model.split('/')[-1].lower()}.jsonl"
 
@@ -106,7 +132,7 @@ def main():
 
     os.makedirs(os.path.dirname(output_file) or ".", exist_ok=True)
     with open(output_file, "a" if done else "w") as f:
-        run_hf(inputs, args, f)
+        (run_vllm if args.backend == "vllm" else run_hf)(inputs, args, f)
 
 
 if __name__ == "__main__":

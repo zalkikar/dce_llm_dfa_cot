@@ -4,6 +4,11 @@ set -euo pipefail
 
 GPU="${1:?gpu index (2-5) or none}"; shift
 IMAGE="${IMAGE:-nvcr.io/nvidia/pytorch:25.06-py3-onset-moc-tfmain}"
+ENTRY_ARGS=()
+if [ "${VLLM:-0}" = "1" ]; then
+  IMAGE="${VLLM_IMAGE:-vllm/vllm-openai:latest}"
+  ENTRY_ARGS=(--entrypoint "")
+fi
 REPO_DIR="${REPO_DIR:-/s/larkspur/b/$USER/dce_llm_dfa_cot}"
 HF_CACHE="${HF_CACHE:-/s/larkspur/b/$USER/hf_cache}"
 
@@ -11,7 +16,7 @@ GPU_ARGS=()
 if [ "$GPU" != "none" ]; then GPU_ARGS=(--gpus "device=$GPU"); fi
 mkdir -p "$HF_CACHE"
 
-docker run --rm -i "${GPU_ARGS[@]}" \
+docker run --rm -i "${GPU_ARGS[@]}" "${ENTRY_ARGS[@]}" \
   --user "$(id -u):$(id -g)" \
   --shm-size=1g --ulimit memlock=-1 --ulimit stack=67108864 \
   --network="host" \
