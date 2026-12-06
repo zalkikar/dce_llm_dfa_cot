@@ -1,18 +1,19 @@
-import argparse
 import ast
 import json
 import random
+import argparse
 from collections import Counter
-
 from deadcode import dfa, reach_ast
 from deadcode.entities.data_class import Line
-from deadcode.prompt import removal_prompt
+
 
 D_VALUES = [2]
 N_VALUES = [32]
 REGION_VALUES = [2]
 
+
 TERMINATOR_KINDS = ("return", "raise", "break", "continue")
+
 
 MAX_TRIES = 2000
 P_NESTING = 0.4
@@ -20,6 +21,7 @@ P_DEAD_TERMINATOR = 0.25
 P_IF_FALSE = 0.5
 MAX_LOCALS = 7
 N_TEST_INPUTS = 1000
+
 
 FUNC_NAMES = [
     "f", "g", "h", "compute", "process", "update", "solve", "combine",
@@ -42,6 +44,7 @@ LOOP_NAMES = ["i", "j", "k", "m"]
 def split(rng, length, parts):
     bounds = [0, *sorted(rng.sample(range(1, length), parts - 1)), length]
     return [b - a for a, b in zip(bounds, bounds[1:])]
+
 
 def generate_nesting_block(rng, available_length, level, max_level, in_loop):
     constructs = [["if"], ["for"]]
@@ -87,7 +90,7 @@ def place_terminators(rng, lines, n_dead_code_blocks):
         if lines[i].kind != "plain":
             continue
         if lines[i + 1].level >= lines[i].level:
-            starts_daed_code_block.append(i) 
+            starts_daed_code_block.append(i)
         elif lines[i + 1].level < lines[i].level:
             ends_block.append(i)
 
@@ -192,7 +195,7 @@ def use_all_variables(rng, variables):
         return ", ".join(variables)
     if style == "sum":
         expr = " + ".join(variables)
-    else: 
+    else:
         expr = variables[0]
         for name in variables[1:]:
             expr += f" {rng.choice(['+', '-', '*'])} {name}"
@@ -230,7 +233,7 @@ def render(fname, params, lines):
 
 def has_redundant_continue(code, at_loop_end=False):
     if isinstance(code, str):
-        code = ast.parse(code).body[0].body # type: ignore
+        code = ast.parse(code).body[0].body
     for i, statement in enumerate(code):
         last = i == len(code) - 1
         if isinstance(statement, ast.Continue) and last and at_loop_end:
@@ -288,7 +291,7 @@ def try_once(rng, depth, line_count, n_dead_code_blocks, n_if_false):
 
 def generate_sample(seed, depth, line_count, n_dead_code_blocks, rejections):
     rng = random.Random(seed)
-    n_if_false = sum(rng.random() < P_IF_FALSE for _ in range(n_dead_code_blocks))
+    n_if_false = sum(rng.random() < P_IF_FALSE for _ in range(n_dead_code_blocks)) if depth > 0 else 0
     for _ in range(MAX_TRIES):
         record, reason = try_once(rng, depth, line_count, n_dead_code_blocks - n_if_false, n_if_false)
         if record is not None:
@@ -306,7 +309,10 @@ def main():
     parser.add_argument("--d", type=int, nargs="+", default=D_VALUES, help="nesting depths")
     parser.add_argument("--N", type=int, nargs="+", default=N_VALUES, help="line counts")
     parser.add_argument("--block", type=int, nargs="+", default=REGION_VALUES, help="dead code block")
+    parser.add_argument("--p-if-false", type=float, default=P_IF_FALSE,
+                        help="chance each dead region is an `if False:` block (0 = terminator regions only)")
     args = parser.parse_args()
+    globals()["P_IF_FALSE"] = args.p_if_false
 
     rejections = Counter()
     records, skipped = [], []
