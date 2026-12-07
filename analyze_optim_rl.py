@@ -40,7 +40,7 @@ def lstar(lengths, correct, n_bins, method="ours"):
 
 
 def lstar_paper(lengths, correct, n_bins):
-    """L* as Lee et al."""
+    """L* as in Lee et al. (2025). Ported from celine-lee/critical_thinking."""
     df = pd.DataFrame({"len": np.asarray(lengths), "ok": np.asarray(correct, dtype=float)})
     unique_lengths = df["len"].unique()
     if len(unique_lengths) == 1:
@@ -72,7 +72,7 @@ def lstar_paper(lengths, correct, n_bins):
 
 
 def doable(acc, n, floor):
-    """Paper's cell filter."""
+    """Lee et al.'s cell filter."""
     sem = np.sqrt(acc * (1 - acc) / (n - 1)) if n > 1 else np.nan
     return bool(acc - sem > floor)
 

@@ -54,7 +54,7 @@ L="--lstar-method paper --bins 5"
 ./run_larkspur.sh none python -u combined_analysis.py --data $DATA --results $RES --out analysis/combined/by_regions_no_d0_bootstrap --skip-d 0 --bootstrap 1000
 
 C="--data data/combined_all.jsonl --results results/qwen3-8b_greedy_combined.jsonl"
-./run_larkspur.sh none python -u analyze_lstar.py $C $L --doable-floor 0 --bootstrap 1000 --out analysis/combined/by_dN/lstar_bootstrap
+./run_larkspur.sh none python -u analyze_optim_rl.py $C $L --doable-floor 0 --bootstrap 1000 --out analysis/combined/by_dN/lstar_bootstrap
 ./run_larkspur.sh none python -u predict_lstar.py $C $L --out analysis/combined/by_dN/predict
 ./run_larkspur.sh none python -u predict_lstar.py $C $L --features n_state_changes --out analysis/combined/by_dN/predict_state_changes
 ./run_larkspur.sh none python -u bucket_sensitivity.py $C --out analysis/combined/by_dN/bucket_sensitivity.csv
