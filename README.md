@@ -63,7 +63,8 @@ C="--data data/combined_all.jsonl --results results/qwen3-8b_greedy_combined.jso
 ## 4. Probes for the DFA state
 
 ```bash
-./run_larkspur.sh 0 python -u extract_activations.py --data data/synthetic_d01234_all_r1_256.jsonl \
+M=Qwen/Qwen3-8B
+./run_larkspur.sh 0 python -u extract_activations.py --model $M --data data/synthetic_d01234_all_r1_256.jsonl \
   --if-false-prompt --max-per-cell 64 --out activations
 python3 -c "
 import json, collections
@@ -73,7 +74,7 @@ with open('data/grid3_probe_sample.jsonl', 'w') as out:
         p = json.loads(l)['params']; k = (p['d'], p['N'], p['n_regions'])
         seen[k] += 1
         if seen[k] <= 64: out.write(l)"
-./run_larkspur.sh 0 python -u extract_activations.py --data data/grid3_probe_sample.jsonl --if-false-prompt --out activations_grid3
+./run_larkspur.sh 0 python -u extract_activations.py --model $M --data data/grid3_probe_sample.jsonl --if-false-prompt --out activations_grid3
 mkdir -p activations_combined
 ln -sf "$PWD"/activations/*.npz "$PWD"/activations_grid3/*.npz activations_combined/
 
