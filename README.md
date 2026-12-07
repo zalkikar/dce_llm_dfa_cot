@@ -65,5 +65,26 @@ C="--data data/combined_all.jsonl --results results/qwen3-8b_greedy_combined.jso
 ```bash
 ./run_larkspur.sh 0 python -u extract_activations.py --data data/synthetic_d01234_all_r1_256.jsonl \
   --if-false-prompt --max-per-cell 64 --out activations
-./run_larkspur.sh 0 python -u probe.py --activations activations --backend torch --heads --out analysis/probe_all
+python3 -c "
+import json, collections
+seen = collections.Counter()
+with open('data/grid3_probe_sample.jsonl', 'w') as out:
+    for l in open('data/synthetic_grid3_r23_256.jsonl'):
+        p = json.loads(l)['params']; k = (p['d'], p['N'], p['n_regions'])
+        seen[k] += 1
+        if seen[k] <= 64: out.write(l)"
+./run_larkspur.sh 0 python -u extract_activations.py --data data/grid3_probe_sample.jsonl --if-false-prompt --out activations_grid3
+mkdir -p activations_combined
+ln -sf "$PWD"/activations/*.npz "$PWD"/activations_grid3/*.npz activations_combined/
+
+for G in 0 1 2 3 4 5; do
+  nohup ./run_larkspur.sh $G python -u probe.py --activations activations_combined --backend torch --layers $(seq $G 6 36) \
+    --out analysis/probe_combined_g$G < /dev/null > logs/probe_combined_g$G.log 2>&1 &
+done; wait
+for G in 0 1 2 3 4 5; do
+  nohup ./run_larkspur.sh $G python -u probe.py --activations activations_combined --backend torch --heads --skip-hidden \
+    --head-layers $(seq $G 6 35) --out analysis/probe_combined_heads_g$G < /dev/null > logs/probe_combined_heads_g$G.log 2>&1 &
+done; wait
+./run_larkspur.sh none python -u merge_probes.py --inputs analysis/probe_combined_g* analysis/probe_combined_heads_g* \
+  --out analysis/probe_combined
 ```

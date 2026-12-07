@@ -19,7 +19,6 @@ data/*
 
 # Paper specific
 show_examples.py
-merge_probes.py
 plot_complexity.py
 make_all_plots.sh
 make_combined.sh
