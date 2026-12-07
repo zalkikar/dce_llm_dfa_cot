@@ -11,6 +11,8 @@ if [ "${VLLM:-0}" = "1" ]; then
 fi
 REPO_DIR="${REPO_DIR:-/s/larkspur/b/$USER/dce_llm_dfa_cot}"
 HF_CACHE="${HF_CACHE:-/s/larkspur/b/$USER/hf_cache}"
+USER_SITE_ARGS=(-e PYTHONUSERBASE="/s/larkspur/b/$USER/pyuser/$(echo "$IMAGE" | tr '/:' '__')")
+if [ "${SHARED_USER_SITE:-0}" = "1" ]; then USER_SITE_ARGS=(); fi
 
 GPU_ARGS=()
 if [ "$GPU" != "none" ]; then GPU_ARGS=(--gpus "device=$GPU"); fi
@@ -25,6 +27,7 @@ docker run --rm -i "${GPU_ARGS[@]}" "${ENTRY_ARGS[@]}" \
   -e HF_HOME="$HF_CACHE" \
   -e HF_TOKEN="${HF_TOKEN:-}" \
   -e HOME="/home/$USER" \
+  "${USER_SITE_ARGS[@]}" \
   -e USER="$USER" \
   -e TORCHINDUCTOR_CACHE_DIR="/s/larkspur/b/$USER/torch_cache" \
   -w "$REPO_DIR" \

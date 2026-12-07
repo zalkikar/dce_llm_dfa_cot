@@ -1,7 +1,7 @@
 import argparse
 import numpy as np
 from collections import defaultdict
-from analyze_lstar import COLORS, complexity
+from analyze_optim_rl import COLORS, complexity
 from deadcode.score import load_jsonl
 
 import matplotlib

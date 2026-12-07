@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--out", default="activations")
     parser.add_argument("--if-false-prompt", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--heads", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--max-per-cell", type=int, default=None,
+                        help="only the first this-many problems of each (d, N) cell (default: all)")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
@@ -43,6 +45,11 @@ def main():
 
     with open(args.data) as f:
         items = [json.loads(line) for line in f]
+    if args.max_per_cell:
+        seen = {}
+        items = [it for it in items
+                 if seen.setdefault((it["params"]["d"], it["params"]["N"]), []).append(1) or
+                 len(seen[(it["params"]["d"], it["params"]["N"])]) <= args.max_per_cell]
 
     for n, item in enumerate(items):
         path = os.path.join(args.out, f"{item['id']}.npz")
