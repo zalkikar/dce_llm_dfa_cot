@@ -8,7 +8,7 @@
 *.jsonl
 *.ipynb
 tmp/
-activations/
+activations*/
 analysis/
 analysis_no_trunc/
 results/
