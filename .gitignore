@@ -26,6 +26,7 @@ paper_figs.py
 paper_plots.py
 regions_plots.py
 explore_plots.py
+plot_regions.py
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
