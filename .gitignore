@@ -16,6 +16,7 @@ logs/
 data/*
 !data/synthetic_d01234_all_r1_256.jsonl
 !data/synthetic_grid3_r23_256.jsonl
+!Optimal_Reasoning_For_Dead_Code_Removal.pdf
 
 # Paper specific
 show_examples.py
